@@ -60,3 +60,30 @@ def test_every_command_file_is_registered():
     import json
     manifest = json.loads((CMD.parent / ".claude-plugin" / "plugin.json").read_text())
     assert {f"./commands/{p.name}" for p in CMD.glob("*.md")} == set(manifest["commands"])
+
+
+def test_no_command_puts_arguments_on_a_shell_line():
+    """`!` lines are shell. Whatever follows the command name is substituted as
+    text, so `; other-command` would run."""
+    for p in CMD.glob("*.md"):
+        for line in p.read_text().splitlines():
+            if "!`" in line:
+                assert "ARGUMENTS" not in line and "$1" not in line and "$0" not in line, p.name
+
+
+def test_commands_pre_approve_only_their_own_report():
+    import re
+    for p in CMD.glob("*.md"):
+        front = p.read_text().split("---")[1]
+        name = p.stem.removeprefix("tokendog-")
+        allowed = re.search(r"^allowed-tools:\s*(.+)$", front, re.M).group(1)
+        script = "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py " + name
+        assert allowed in (f"Bash({script} *)", f"Bash({script})"), p.name
+
+
+def test_commands_that_take_arguments_are_only_run_by_the_person():
+    import re
+    for p in CMD.glob("*.md"):
+        front = p.read_text().split("---")[1]
+        if re.search(r'^argument-hint:\s*"\S', front, re.M):
+            assert "disable-model-invocation: true" in front, p.name

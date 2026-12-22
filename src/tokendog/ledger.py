@@ -46,6 +46,14 @@ _SETUP_ATTACHMENTS = {
 }
 # Attachment kinds that are work: content pulled in for this task.
 _WORK_ATTACHMENTS = {"file": "tools", "edited_text_file": "tools", "directory": "tools"}
+# Bodies of skills already invoked, re-sent after a compaction. History, not
+# setup: they are here because of what the session did, and /clear drops them.
+# Unnamed, they landed in the unexplained remainder and read as connectors.
+_INVOKED_SKILLS = "invoked_skills"
+
+# The average context is a running mean over about this many turns, so it still
+# describes the session just after a compaction and forgets an old habit.
+AVG_TURNS = 200
 
 
 @dataclass
@@ -59,6 +67,7 @@ class Split:
     turns: int = 0
     segments: int = 0
     observed_chars: int = 0
+    avg_context: int = 0
 
     @property
     def setup_total(self) -> int:
@@ -72,7 +81,8 @@ class Split:
         return {"setup": dict(self.setup), "work": dict(self.work),
                 "setup_total": self.setup_total, "work_total": self.work_total,
                 "total": self.total, "ratio": round(self.ratio, 3),
-                "turns": self.turns, "segments": self.segments}
+                "turns": self.turns, "segments": self.segments,
+                "avg_context": self.avg_context}
 
 
 def _chars(value) -> int:
@@ -163,7 +173,7 @@ def _fresh_state() -> dict:
             "work": dict.fromkeys(WORK_KINDS, 0), "last_total": 0, "pinned_sys": 0,
             "first_turn": True, "segment_first": True, "segments": 0,
             "turns": 0, "observed_chars": 0, "ratio_tokens": 0, "ratio_chars": 0,
-            "seen": []}
+            "avg": 0.0, "avg_n": 0, "seen": []}
 
 
 def session_split_incremental(path, state: dict | None = None):
@@ -221,7 +231,8 @@ def session_split_incremental(path, state: dict | None = None):
 def _state_split(st: dict) -> Split:
     split = Split(setup=dict(st["setup"]), work=dict(st["work"]),
                   total=st["last_total"], turns=st["turns"],
-                  segments=st["segments"], observed_chars=st["observed_chars"])
+                  segments=st["segments"], observed_chars=st["observed_chars"],
+                  avg_context=round(st["avg"]))
     split.ratio = _ratio(st)
     _reconcile(split)
     return split
@@ -247,6 +258,7 @@ def _fold(recs: list[dict], st: dict):
     # Ratio evidence: tokens the API charged for growth, against the chars we
     # actually watched arrive. Only turns big enough to mean something count.
     ratio_tokens, ratio_chars = st["ratio_tokens"], st["ratio_chars"]
+    avg, avg_n = st["avg"], st["avg_n"]
 
     for rec in recs:
         kind = rec.get("type")
@@ -279,6 +291,9 @@ def _fold(recs: list[dict], st: dict):
             elif at in _SETUP_ATTACHMENTS:
                 bucket, fieldname, _shape = _SETUP_ATTACHMENTS[at]
                 acc.add(bucket, _chars(a.get(fieldname)))
+            elif at == _INVOKED_SKILLS:
+                acc.add("skill_results", _chars([
+                    s.get("content") for s in (a.get("skills") or []) if isinstance(s, dict)]))
             elif at in _WORK_ATTACHMENTS:
                 acc.add(_WORK_ATTACHMENTS[at], _chars(a.get("content") or a.get("snippet")))
             continue
@@ -328,6 +343,8 @@ def _fold(recs: list[dict], st: dict):
         observed_chars = sum(pend.values())
         split.observed_chars += observed_chars
         split.turns += 1
+        avg_n = min(avg_n + 1, AVG_TURNS)
+        avg += (total - avg) / avg_n
         if segment_first_turn:
             segments += 1
 
@@ -380,9 +397,11 @@ def _fold(recs: list[dict], st: dict):
               first_turn=first_turn_of_session, segment_first=segment_first_turn,
               segments=segments, turns=split.turns,
               observed_chars=split.observed_chars,
-              ratio_tokens=ratio_tokens, ratio_chars=ratio_chars, seen=seen_ids)
+              ratio_tokens=ratio_tokens, ratio_chars=ratio_chars,
+              avg=avg, avg_n=avg_n, seen=seen_ids)
     split.total = last_total
     split.segments = segments
+    split.avg_context = round(avg)
     split.ratio = _ratio(st)
     _reconcile(split)
     return split, st

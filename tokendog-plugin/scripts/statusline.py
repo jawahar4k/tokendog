@@ -44,6 +44,7 @@ AGE_ALARM_H = 24.0      # overnight-idle sessions resume at full occupancy
 # fine and stays silent on a 120k one that is all dead schema.
 WORK_ALARM = 400_000    # history this big is what /clear and /compact are for
 SETUP_ALARM = 120_000   # re-sent every turn; only disabling something moves it
+AVG_ALARM = 300_000     # averaging this much means compacting late, whatever it holds now
 # A loaded session left idle — the hygiene report's "Close it now". Restated
 # because this script cannot import tokendog; a test pins them to the report's.
 IDLE_STALE_H = 12.0         # untouched this long and it is not being come back to today
@@ -130,6 +131,30 @@ def occupancy(payload: dict) -> int | None:
         if summed:
             return int(summed)
     return None
+
+
+def ctx_limit(payload: dict, used: float | None) -> int | None:
+    """The size `used_percentage` is a percentage OF.
+
+    Since Claude Code 2.1.336 that is the auto-compact window when one is set,
+    not the model's: 312k read "/1M ... 78%", which is 78% of 400k. The payload
+    does not carry that window, so it is worked back from the two numbers it
+    does carry — the roundest size the rounded percentage allows.
+    """
+    size = num(dig(payload, "context_window", "context_window_size"))
+    pct = num(dig(payload, "context_window", "used_percentage"))
+    if not size:
+        return None
+    if not used or pct is None or pct < 1:
+        return int(size)
+    low, high = used * 100 / (pct + 0.5), used * 100 / (pct - 0.5)
+    if high >= size * 0.99:
+        return int(size)
+    for step in (100_000, 50_000, 10_000, 1_000):
+        nearest = round(used * 100 / pct / step) * step
+        if low <= nearest <= high:
+            return nearest
+    return int(used * 100 / pct)
 
 
 def floor_segment() -> str | None:
@@ -254,7 +279,14 @@ def lever_hint(payload: dict) -> str | None:
         return None
     if int(split.get("work_total") or 0) >= WORK_ALARM:
         return "→ /clear or /compact"
-    if int(split.get("setup_total") or 0) >= SETUP_ALARM:
+    # Late compaction outweighs setup: every turn re-reads the whole history.
+    # Silent once a smaller window is set, because the average lags the setting.
+    avg = num(split.get("avg_context")) or 0
+    limit = ctx_limit(payload, occupancy(payload))
+    if avg >= AVG_ALARM and (limit is None or limit > CTX_ALARM):
+        return f"→ ctx averages {human(avg)}, /autocompact 300k"
+    setup = int(split.get("setup_total") or 0)
+    if setup >= SETUP_ALARM and setup >= int(split.get("work_total") or 0):
         return "→ setup is heavy, /tokendog:floor"
     return None
 
@@ -889,14 +921,15 @@ def _split_seg(payload: dict) -> Seg | None:
 
 
 def _ctx_seg(payload: dict, used: int | None) -> Seg | None:
-    """`ctx 365k/1M ▓▓░░░░ 37%`, and `/compact` from 80% full."""
+    """`ctx 365k/1M ▓▓░░░░ 37%`, and `/compact` from 80% full. The size is
+    the one the percentage is of: see `ctx_limit`."""
     if used is None:
         return None
     size = num(dig(payload, "context_window", "context_window_size"))
     pct = num(dig(payload, "context_window", "used_percentage"))
     if pct is None and size:
         pct = used / size * 100
-    base = paint(f"ctx {human(used)}/{window_label(int(size) if size else None)}", BLD)
+    base = paint(f"ctx {human(used)}/{window_label(ctx_limit(payload, used))}", BLD)
     if pct is None:
         return Seg(base, [])
     full = f"{base} {ctx_bar(pct, used)} {pct:.0f}%"

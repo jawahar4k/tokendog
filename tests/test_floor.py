@@ -115,3 +115,39 @@ def test_floor_sizes_empty_home_has_no_local_floor(tmp_path):
     fs = floor_sizes(home=tmp_path)
     assert fs["skill"] == 0 and fs["instruction"] == 0
     assert set(fs) >= {"mcp", "skill", "instruction", "total", "have_inventory"}
+
+
+def _turn_rec(i, tools=(), cwd="/w/proj"):
+    return {"type": "assistant", "requestId": f"q{i}", "sessionId": "s", "cwd": cwd,
+            "timestamp": "2026-09-09T10:00:00Z",
+            "message": {"id": f"m{i}", "usage": {"input_tokens": 10, "output_tokens": 1},
+                        "content": [{"type": "tool_use", "id": f"t{i}", "name": t, "input": {}}
+                                    for t in tools]}}
+
+
+def test_a_trashed_skill_is_not_in_the_floor(tmp_path):
+    _mk_home(tmp_path, [(".trash/old", "name: old\nx: y", "b"), ("live", "name: l\nx: y", "b")])
+    d = floor_budget(_mk_transcripts(tmp_path, []), home=tmp_path)
+    assert [i["item"] for i in d["items"] if i["kind"] == "skill"] == ["live"]
+
+
+def test_floor_and_surface_agree_on_a_connector(tmp_path, monkeypatch):
+    """floor said "keep" where surface said "rarely called, review", and listed
+    as idle one surface had no sessions for."""
+    monkeypatch.setenv("TOKENDOG_HOME", str(tmp_path / "state"))
+    (tmp_path / ".claude.json").write_text(json.dumps({
+        "mcpServers": {"rare": {}}, "projects": {"/w/elsewhere": {"mcpServers": {"absent": {}}}}}))
+    from tokendog.surface import save_inventory
+    save_inventory({"mcp__rare__t": 500, "mcp__absent__t": 500})
+    tx = _mk_transcripts(tmp_path, [_turn_rec(0, ["mcp__rare__t"])]
+                         + [_turn_rec(i) for i in range(1, 4000)])
+    v = {i["item"]: i["verdict"] for i in floor_budget(tx, home=tmp_path)["items"]}
+    assert v["rare"] == "review" and v["absent"] == "nodata"
+
+
+def test_the_floor_report_says_what_it_cannot_see(tmp_path):
+    """It read 7.9k beside a statusline setup of 134k, with nothing to say why."""
+    from tokendog.report import format_floor
+    _mk_home(tmp_path, [("live", "name: l\nx: y", "b")])
+    out = format_floor(floor_budget(_mk_transcripts(tmp_path, []), home=tmp_path))
+    assert "system prompt" in out and "tokendog split" in out

@@ -103,3 +103,33 @@ def test_a_fresh_compaction_in_a_big_window_says_nothing(home):
            work={"tools": 60_000, "chat": 0, "other": 0,
                  "mcp_results": 0, "skill_results": 0})
     assert mod.lever_hint({"session_id": SESSION}) is None
+
+
+def _cache_avg(home, setup, work, avg):
+    _cache(home, SESSION, setup={"sys": setup, "mcp": 0, "skills": 0, "agents": 0},
+           work={"tools": work, "chat": 0, "other": 0, "mcp_results": 0, "skill_results": 0})
+    f = home / "split" / f"{SESSION}.json"
+    d = json.loads(f.read_text()); d["split"]["avg_context"] = avg; f.write_text(json.dumps(d))
+
+
+def _hint(mod, used, pct):
+    return mod.lever_hint({"session_id": SESSION, "context_window": {
+        "total_input_tokens": used, "context_window_size": 1_000_000, "used_percentage": pct}})
+
+
+def test_setup_is_not_blamed_when_history_is_the_larger_half(home):
+    _cache_avg(home, 135_000, 177_000, 200_000)
+    assert _hint(_load(), 312_000, 78) is None
+
+
+def test_a_session_that_compacts_late_is_told_to_compact_earlier(home):
+    """78% of one session's cost was re-reading history at a 375k average, and
+    the line said the setup was heavy."""
+    _cache_avg(home, 135_000, 100_000, 375_000)
+    assert "/autocompact" in _hint(_load(), 235_000, 24)
+
+
+def test_no_autocompact_advice_once_a_smaller_window_is_set(home):
+    """The average lags the setting by hundreds of turns; do not nag meanwhile."""
+    _cache_avg(home, 60_000, 200_000, 375_000)
+    assert _hint(_load(), 260_000, 65) is None

@@ -192,6 +192,9 @@ def local_surface(home=None) -> dict:
     root = base / ".claude" / "skills"
     if root.is_dir():
         for f in sorted(root.rglob("SKILL.md")):
+            # `.trash/`, `.git/`: not loaded, so not in the window.
+            if any(part.startswith(".") for part in f.relative_to(root).parts):
+                continue
             try:
                 text = f.read_text(encoding="utf-8", errors="replace")
             except OSError:

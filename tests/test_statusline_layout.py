@@ -293,3 +293,20 @@ def test_glitch_gets_the_line_without_claude_code_only_segments(isolated, monkey
     assert "baseline" in claude and "/plugin update" in claude
     assert "baseline" not in glitch and "/plugin update" not in glitch
     assert "abc ⎇ main" in glitch and "ctx 365k/1M" in glitch and "≈$11.77" in glitch
+
+
+# --- the denominator: Claude Code's percentage is of the auto-compact window ---
+
+
+@pytest.mark.parametrize("used,pct,size,want", [
+    (312_000, 78, 1_000_000, "ctx 312k/400k"),     # reported: read as 312k/1M ... 78%
+    (281_000, 70, 1_000_000, "ctx 281k/400k"),
+    (20_000, 5, 1_000_000, "ctx 20k/400k"),
+    (365_000, 37, 1_000_000, "ctx 365k/1M"),       # no smaller window: the model's own
+    (100_000, 50, 200_000, "ctx 100k/200k"),
+])
+def test_the_limit_shown_is_the_one_the_percentage_is_of(isolated, used, pct, size, want):
+    line = plain(_load().build(_payload(isolated, context_window={
+        "current_usage": {"cache_read_input_tokens": used},
+        "context_window_size": size, "used_percentage": pct})))
+    assert want in line and f"{pct}%" in line

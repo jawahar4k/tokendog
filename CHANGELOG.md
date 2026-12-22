@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] — 2026-12-22
+
+### Added
+- **Spend by main conversation and subagent.** `--group-by agent` returned one `(none)` row; it now
+  gives `main` and `subagent:<type>`. `tokendog cost` and the `cost_summary` MCP tool also take a
+  session (id or prefix, subagents included).
+- **Advice to compact earlier.** When a session averages 300k or more, the statusline suggests
+  `/autocompact 300k`, unless a window of 400k or less is already set. `tokendog bands` says the
+  same when most context tokens are carried by large turns.
+
+### Changed
+- **`cost_summary` (MCP) returns the 10 largest rows by default** and totals the rest under
+  `omitted`; `limit: 0` returns all. By session it could return 57 KB. The CLI has `--limit`.
+- **Slash commands that take arguments are run only by you**, not by Claude on its own
+  (`disable-model-invocation`), and every command pre-approves only its own script, not all of Bash.
+- "Setup is heavy" is suggested only when setup is the larger half of the window.
+
+### Fixed
+- **The statusline showed the wrong limit.** Since 2.1.336 Claude Code's percentage is of the
+  auto-compact window, so the line read `312k/1M … 78%`. It now shows the size the percentage is of.
+- **Skills re-sent after a compaction were counted as connectors**, inflating `setup` and `mcp`. They
+  are history. Sessions already open correct themselves at their next compaction.
+- **`/tokendog:floor` put its arguments on a shell line**, where `; other-command` would run.
+- **Arguments to `audit`, `budget`, `cost`, `effect`, `init` and `learnings` were ignored.** They were
+  written `${ARGUMENTS}`, which Claude Code does not substitute.
+- `tokendog floor` uses `surface`'s verdict for a connector instead of its own, skips skills in hidden
+  directories such as `.trash/`, and says what it does not count.
+- `tokendog split` no longer picks a subagent's transcript as the newest session.
+
 ## [0.10.7] — 2026-12-22
 
 ### Added

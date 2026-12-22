@@ -1,15 +1,21 @@
 ---
 name: cost
 description: Show a TokenDog token-spend rollup (Claude Code + Glitch) for this environment.
-argument-hint: "[group-by: runtime|user|tool|model|day]"
-allowed-tools: Bash
+argument-hint: "[runtime|agent|model|project|day|session_id] [--session <id>]"
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py cost *)
+disable-model-invocation: true
 ---
 
 # TokenDog — cost
 
-Here is the current token-spend rollup (grouped by `$ARGUMENTS`, default `runtime`):
+Here is the current token-spend rollup, by runtime:
 
-!`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py cost --group-by "${ARGUMENTS:-runtime}" --glitch-db "${CLAUDE_PROJECT_DIR:-$(pwd)}/.glitch/firmware/firmware.db"`
+!`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py cost --limit 20 --glitch-db .glitch/firmware/firmware.db`
+
+Arguments typed after the command: `$ARGUMENTS`
+
+If that is not empty, the output above ignored it. Run the same command again with
+them, each one quoted, and answer from that output instead: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py cost …`. A bare word such as `model` means `--group-by model`; keep `--limit 20 --glitch-db .glitch/firmware/firmware.db`.
 
 Present the table above to the user, including its footer.
 

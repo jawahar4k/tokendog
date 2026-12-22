@@ -249,14 +249,14 @@ Read left to right:
 |---|---|
 | `tokendog ⎇ main` | Folder and git branch — what tells several open windows apart. |
 | `Opus 5.5` | The model this window runs. |
-| `ctx 365k/1M ▓▓░░░░ 37%` | Tokens in the window, re-sent on every turn. Coloured by whichever is worse: the percentage (yellow 50%, red 80%) or the absolute size (yellow 200k, red 400k) — 365k bills the same on a 1M window as it would anywhere. |
-| `setup 110k (sys …, mcp …, skills …, agents …)` | The part of the window that `/clear` and `/compact` cannot remove: system prompt, connector schemas, skills, agents. Measured from this session's own usage; only the split between parts is estimated. Yellow from 120k, red from 240k. Before the first measurement it shows the on-disk `baseline` instead. |
+| `ctx 365k/1M ▓▓░░░░ 37%` | Tokens in the window, re-sent on every turn, against the size the percentage is of. With a smaller auto-compact window set (`/autocompact`, `autoCompactWindow`) Claude Code measures against that, so the line reads `312k/400k … 78%` on a 1M model. Coloured by whichever is worse: the percentage (yellow 50%, red 80%) or the absolute size (yellow 200k, red 400k) — 365k bills the same on a 1M window as it would anywhere. |
+| `setup 110k (sys …, mcp …, skills …, agents …)` | The part of the window that `/clear` and `/compact` cannot remove: system prompt, connector schemas, skills, agents. After a compaction it can include tool schemas loaded on demand earlier. Higher than `tokendog floor`, which only sizes what is on disk. Measured from this session's own usage; only the split between parts is estimated. Yellow from 120k, red from 240k. Before the first measurement it shows the on-disk `baseline` instead. |
 | `cache cold: next turn re-caches 180k` | Shown only after the prompt cache has expired: the next message pays to write it again. |
 | `learned 1 lesson (5m ago)` | [Session learnings](#session-learnings): what the last capture kept, or `no new lessons`, `learning…`, `failed`. |
 | `saved 42k` | Tokens the output condenser saved this session, when it is on. |
-| `≈$125` | Session cost at list price, from authoritative usage. |
+| `≈$125` | Claude Code's own running estimate for this session, at list price. `tokendog cost --session <id>` adds up every transcript of the session, subagents included, and can read higher on a long or resumed one. |
 | `v0.10.4→0.10.5 /plugin update` | The installed plugin is behind its source. Or `0.10.5 installed, /reload-plugins to load it`, shown only when the update changed something an open window loads (hooks, commands, skills, agents, MCP servers) and no reload has followed. |
-| `→ …` | One suggested action, at most: `→ stale, /clear` (a big window idle 12h+), `→ /clear or /compact` (history is heavy), `→ setup is heavy, /tokendog:floor` (setup is heavy — clearing would not help). |
+| `→ …` | One suggested action, at most: `→ stale, /clear` (a big window idle 12h+), `→ /clear or /compact` (history is heavy), `→ ctx averages 375k, /autocompact 300k` (the session compacts late, so every turn re-reads a large history), `→ setup is heavy, /tokendog:floor` (setup is the larger half — clearing would not help). |
 
 On a narrow terminal, segments shorten or drop in a fixed order, least actionable first; the
 window, the setup split and the suggestion stay.

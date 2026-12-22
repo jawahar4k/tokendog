@@ -34,10 +34,15 @@ def _glitch_db() -> str | None:
 
 @mcp.tool()
 def cost_summary(group_by: str = "runtime", since: str | None = None,
-                 until: str | None = None) -> dict:
-    """Token-spend rollup grouped by runtime|user|tool|model|pipeline|day|session_id|agent|cluster."""
+                 until: str | None = None, session: str | None = None,
+                 limit: int = 10) -> dict:
+    """Token-spend rollup grouped by runtime|user|tool|model|project|pipeline|day|session_id|agent|cluster.
+
+    `agent` separates the main conversation from each subagent type. `session`
+    (id or prefix) scopes to one session, subagents included. Returns the
+    largest `limit` rows (0 for all); `omitted` totals the rest."""
     return report.cost_summary(group_by=group_by, since=since, until=until,
-                               glitch_db=_glitch_db())
+                               glitch_db=_glitch_db(), session=session, limit=limit)
 
 @mcp.tool()
 def doctor() -> str:

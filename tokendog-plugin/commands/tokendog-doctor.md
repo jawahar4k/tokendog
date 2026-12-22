@@ -1,7 +1,7 @@
 ---
 name: doctor
 description: TokenDog environment check — telemetry sink, tiktoken, Glitch DB.
-allowed-tools: Bash
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py doctor)
 ---
 
 # TokenDog — doctor

@@ -2,12 +2,18 @@
 name: budget
 description: View or set TokenDog spend budgets (daily / session / alert threshold / webhook).
 argument-hint: "[--set-daily N] [--set-alert N] [--set-webhook URL]"
-allowed-tools: Bash
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py budget *)
+disable-model-invocation: true
 ---
 
 # TokenDog — budget
 
-!`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py budget ${ARGUMENTS}`
+!`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py budget`
+
+Arguments typed after the command: `$ARGUMENTS`
+
+If that is not empty, the output above ignored it. Run the same command again with
+them, each one quoted, and answer from that output instead: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py budget …`.
 
 Show the budget state above. To change it, re-run with flags, e.g.
 `/tokendog:budget --set-daily 25 --set-alert 15` (a leading `$` is fine). When a hard

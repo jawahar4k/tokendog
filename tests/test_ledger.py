@@ -466,3 +466,41 @@ def test_newest_transcript_picks_the_most_recently_written(tmp_path):
 def test_newest_transcript_on_an_empty_root_is_none(tmp_path):
     from tokendog.transcripts import newest_transcript
     assert newest_transcript(root=tmp_path) is None
+
+
+def test_skills_re_sent_after_a_compaction_are_history_not_connectors(tmp_path):
+    """Claude Code re-sends the bodies of already-invoked skills after a
+    compaction. Unrecognised, they fell into the unexplained remainder and were
+    reported as connector schemas — 100k characters of them in one session —
+    and the statusline blamed the setup for it."""
+    p = _write(tmp_path, [
+        _assistant("m1", 30_000),
+        {"type": "system", "subtype": "compact_boundary"},
+        _attach("invoked_skills", skills=[
+            {"name": "a", "path": "/s/a", "content": "x" * 40_000}]),
+        _assistant("m2", 60_000),
+    ])
+    s = session_split(p)
+    assert s.work["skill_results"] == pytest.approx(40_000 / 4 * DEFAULT_RATIO, rel=0.01)
+    assert s.setup["mcp"] == 60_000 - 30_000 - s.work["skill_results"]
+
+
+def test_the_average_context_is_tracked_across_compactions(tmp_path):
+    """Compacting late is a property of the session, not of the window as it
+    happens to stand: right after a compaction the window looks innocent."""
+    recs = [_assistant(f"a{i}", 500_000) for i in range(50)]
+    recs += [{"type": "system", "subtype": "compact_boundary"}, _assistant("b", 100_000)]
+    s = session_split(_write(tmp_path, recs))
+    assert 480_000 < s.avg_context < 500_000
+    assert s.as_dict()["avg_context"] == s.avg_context
+
+
+def test_newest_transcript_is_never_a_subagent(tmp_path):
+    """`tokendog split` picked a running subagent and printed 0 tokens."""
+    from tokendog.transcripts import newest_transcript
+    import os, time
+    d = tmp_path / "-w-p"; (d / "s1" / "subagents").mkdir(parents=True)
+    main = d / "s1.jsonl"; main.write_text("{}\n")
+    (d / "s1" / "subagents" / "agent-x.jsonl").write_text("{}\n")
+    os.utime(main, (time.time() - 500,) * 2)
+    assert newest_transcript(root=tmp_path) == main

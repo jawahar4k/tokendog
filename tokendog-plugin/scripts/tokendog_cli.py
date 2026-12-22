@@ -24,6 +24,11 @@ def main() -> int:
               "TOKENDOG_PYTHON to the interpreter that has it. `/tokendog:doctor` "
               "explains what was tried.", file=sys.stderr)
         return 1
+    # The project, not wherever the session has since `cd`ed to: `init` writes to
+    # the current directory and `cost` looks for Glitch's database under it.
+    root = os.environ.get("CLAUDE_PROJECT_DIR")
+    if root and os.path.isdir(root):
+        os.chdir(root)
     from tokendog.report import main as report_main
     return report_main(sys.argv[1:]) or 0
 

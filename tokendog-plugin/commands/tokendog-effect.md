@@ -2,12 +2,18 @@
 name: effect
 description: Did an optimization actually reduce tokens? Cost-by-turn-position, cache-TTL economics, and tool-payload sizes before vs after a change.
 argument-hint: "[--split YYYY-MM-DD] [--project <name>]"
-allowed-tools: Bash
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py effect *)
+disable-model-invocation: true
 ---
 
 # TokenDog — effect
 
-!`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py effect ${ARGUMENTS}`
+!`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py effect`
+
+Arguments typed after the command: `$ARGUMENTS`
+
+If that is not empty, the output above ignored it. Run the same command again with
+them, each one quoted, and answer from that output instead: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tokendog_cli.py effect …`.
 
 The intervention ledger — the measurement counterpart to the recommendations. `bands`, `floor`,
 `surface` and `discovery` say what to change; this says whether the change worked.

@@ -12,7 +12,7 @@ from .templates import apply_templates, repo_templates_dir
 
 
 def cost_summary(group_by="runtime", since=None, until=None, glitch_db=None,
-                 transcript_root=None, project=None) -> dict:
+                 transcript_root=None, project=None, session=None, limit=None) -> dict:
     backend = LocalSQLiteBackend(path=":memory:")
     # Transcripts and Glitch carry authoritative usage and are what gets priced.
     # The hook sink is loaded too, but only contributes tool-payload volume —
@@ -22,10 +22,17 @@ def cost_summary(group_by="runtime", since=None, until=None, glitch_db=None,
     if glitch_db:
         ingest_glitch_firmware(backend, glitch_db)
     rollup = backend.query(QueryFilter(group_by=group_by, since=since,
-                                       until=until, project=project))
-    return {"group_by": rollup.group_by, "project": project,
-            "note": BILLING_NOTE,
-            "rows": [r.__dict__ for r in rollup.rows]}
+                                       until=until, project=project, session=session))
+    out = {"group_by": rollup.group_by, "project": project,
+           "note": BILLING_NOTE,
+           "rows": [r.__dict__ for r in rollup.rows]}
+    if limit and limit > 0 and len(out["rows"]) > limit:
+        # Say what was cut: a short table must not read as the whole bill.
+        rest = out["rows"][limit:]
+        out["rows"] = out["rows"][:limit]
+        out["omitted"] = {"rows": len(rest),
+                          "est_cost_usd": round(sum(r["est_cost_usd"] for r in rest), 4)}
+    return out
 
 
 BILLING_NOTE = (
@@ -60,6 +67,9 @@ def format_rollup(summary: dict) -> str:
             "{output_tokens} | {input_tokens} | ${est_cost_usd:.4f} |".format(**r))
     if len(lines) == 4:
         lines.append("| _(no data yet)_ | | | | | | |")
+    cut = summary.get("omitted")
+    if cut:
+        lines.append(f"| _{cut['rows']} more_ | | | | | | ${cut['est_cost_usd']:.4f} |")
     lines.append("")
     lines.append("_Cost is priced from authoritative per-turn usage (Claude Code "
                  "transcripts, Glitch). Hook events contribute tool-payload volume "
@@ -463,6 +473,12 @@ def format_bands(s: dict) -> str:
     lines.append(f"**{c['pct_turns']:.1f}% of turns carry {c['pct_tokens']:.1f}% of "
                  f"context tokens** (turns at or above {c['threshold']:,} tokens).")
 
+    if c["pct_tokens"] >= 50:
+        lines.append("")
+        lines.append("Most of that is history being re-read. Compacting earlier shrinks it: "
+                     "`/autocompact 300k` in Claude Code sets the limit for the current model. "
+                     "A subagent takes its own `autoCompactWindow` in its frontmatter.")
+
     p = s["peak_context"]
     lines.append("")
     lines.append(f"Peak context per {p['unit']} — p50 {p['p50']:,} · p90 {p['p90']:,} · "
@@ -708,8 +724,8 @@ def format_floor(d: dict) -> str:
     lines.append("")
     lines.append("| Item | Kind | Per turn | Used | Carried | Verdict | |")
     lines.append("|---|---|--:|:-:|--:|---|---|")
-    MARK = {"reclaim": "■ reclaim", "trim": "△ trim", "idle": "△ idle",
-            "unmeasured": "measure", "keep": "✓ keep", "off": "off"}
+    MARK = {"reclaim": "■ reclaim", "trim": "△ trim", "review": "△ review",
+            "nodata": "no sessions", "unmeasured": "measure", "keep": "✓ keep", "off": "off"}
     for i in d["items"]:
         used = "yes" if i["used"] else "no"
         pt = _tok(i["per_turn"]) if i["per_turn"] is not None else "—"
@@ -721,8 +737,14 @@ def format_floor(d: dict) -> str:
     lines.append("_Per turn = tokens this item adds to EVERY request. Carried = size x turns "
                  "resident, what it has cost so far. `■ reclaim` = resident and never used "
                  "(disable it / drop the skill); `△ trim` = used but a heavy always-on block; "
+                 "`△ review` = rarely called; `no sessions` = not loaded in anything measured; "
                  "`✓ keep` = earning its place. Skills charge their frontmatter every turn even "
                  "when never invoked; instruction files are always-on by design._")
+    lines.append("")
+    lines.append("_This is only what can be sized on disk. It leaves out the system prompt, plugin "
+                 "skills, agent listings and unmeasured connectors, so it reads lower than the "
+                 "statusline's `setup`, which comes from the session's own usage. "
+                 "`tokendog split` itemises that one._")
     return "\n".join(lines)
 
 
@@ -1269,6 +1291,8 @@ def main(argv=None) -> int:
     c.add_argument("--until")
     c.add_argument("--glitch-db")
     c.add_argument("--project", help="restrict to one project (transcript cwd basename)")
+    c.add_argument("--session", help="restrict to one session, subagents included (id or prefix)")
+    c.add_argument("--limit", type=int, help="show the largest N rows and total the rest")
 
     lr = sub.add_parser("learnings", help="lessons captured from sessions in this repo")
     lr.add_argument("--forget", metavar="FILE", help="delete one of your lessons; never recapture it")
@@ -1415,7 +1439,8 @@ def main(argv=None) -> int:
 
     if args.cmd == "cost":
         print(format_rollup(cost_summary(args.group_by, args.since, args.until,
-                                         args.glitch_db, project=args.project)))
+                                         args.glitch_db, project=args.project,
+                                         session=args.session, limit=args.limit)))
     elif args.cmd == "learnings":
         from .learn import forget, learn_dir, lessons
         from .learn_share import build_index, share

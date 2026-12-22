@@ -16,6 +16,7 @@ class QueryFilter:
     since: str | None = None
     until: str | None = None
     project: str | None = None
+    session: str | None = None      # id or prefix; subagents carry the parent's id
 
 @dataclass
 class RollupRow:
@@ -130,6 +131,9 @@ class LocalSQLiteBackend:
             # Turns with no recorded cwd have no project and are excluded
             # rather than guessed into the wrong bucket.
             clauses.append("project = ?"); params.append(filters.project)
+        if filters.session:
+            clauses.append("substr(session_id, 1, ?) = ?")
+            params += [len(filters.session), filters.session]
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += (" GROUP BY k ORDER BY (COALESCE(SUM(input_tokens),0)"

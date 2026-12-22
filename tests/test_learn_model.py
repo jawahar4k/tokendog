@@ -135,6 +135,8 @@ def test_the_child_cannot_trigger_the_hooks_again(monkeypatch):
         seen["cmd"], seen["env"] = cmd, kw.get("env") or {}
         return Done()
 
+    # CI has no `claude`; without one run_model returns before the call.
+    monkeypatch.setattr(learn_model, "_claude", lambda: "/x/claude")
     monkeypatch.setattr(learn_model.subprocess, "run", fake_run)
     learn_model.run_model("hello")
     assert seen["env"].get("TOKENDOG_LEARN_CHILD") == "1"

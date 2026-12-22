@@ -159,14 +159,17 @@ def floor_budget(transcript_root_path=None, *, project=None, home=None,
         size = c.get("schema_tokens")
         used = (c.get("calls") or 0) > 0
         resident = c.get("turns_resident") or 0
-        if not c.get("enabled"):
-            verdict = "off"
+        # `surface` has already judged usage; repeating the judgement here is
+        # how the two came to disagree about the same connector.
+        severity = c.get("severity")
+        if severity in ("off", "nodata"):
+            verdict = severity              # disabled, or no session to judge by
         elif size is None:
             verdict = "unmeasured"          # needs `surface --refresh` to size
-        elif not used and resident:
+        elif severity == "unused":
             verdict = "reclaim"             # resident, never called → dead weight
-        elif not used:
-            verdict = "idle"
+        elif severity == "low":
+            verdict = "review"
         else:
             verdict = "keep"
         items.append({
@@ -212,7 +215,8 @@ def floor_budget(transcript_root_path=None, *, project=None, home=None,
         })
 
     # Order: reclaimable first (what to act on), then by per-turn size.
-    rank = {"reclaim": 0, "trim": 1, "idle": 2, "unmeasured": 3, "keep": 4, "off": 5}
+    rank = {"reclaim": 0, "trim": 1, "review": 2, "unmeasured": 3, "keep": 4,
+            "nodata": 5, "off": 6}
     items.sort(key=lambda i: (rank.get(i["verdict"], 9), -(i["per_turn"] or 0)))
 
     measured = [i for i in items if i["per_turn"] is not None]

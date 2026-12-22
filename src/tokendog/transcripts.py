@@ -86,6 +86,28 @@ def project_of(record: dict) -> str | None:
     return PurePosixPath(cwd.strip().rstrip("/")).name or None
 
 
+def is_subagent_path(path) -> bool:
+    """A subagent's own transcript: `<session>/subagents/**/agent-*.jsonl`."""
+    p = Path(path)
+    return "subagents" in p.parts or p.stem.startswith("agent-")
+
+
+def agent_label(path) -> str:
+    """`main`, or `subagent:<type>` from the `.meta.json` beside the transcript.
+
+    A subagent's turns carry its parent's sessionId, so without this its spend
+    is indistinguishable from the conversation that spawned it.
+    """
+    p = Path(path)
+    if not is_subagent_path(p):
+        return "main"
+    try:
+        kind = json.loads(p.with_suffix(".meta.json").read_text(encoding="utf-8")).get("agentType")
+    except (OSError, ValueError, AttributeError):
+        kind = None
+    return f"subagent:{kind}" if isinstance(kind, str) and kind else "subagent"
+
+
 def tool_names(message: dict) -> list[str]:
     """Tool names invoked by one record's content blocks, in order."""
     content = message.get("content") if isinstance(message, dict) else None
@@ -102,7 +124,8 @@ def tool_names(message: dict) -> list[str]:
 
 def event_from_record(record: dict, *, session_id: str | None = None,
                       transcript_id: str | None = None,
-                      entrypoint: str | None = None) -> TokenEvent | None:
+                      entrypoint: str | None = None,
+                      agent: str | None = None) -> TokenEvent | None:
     """Build a TokenEvent from one transcript record, or None if it is not a turn."""
     if not isinstance(record, dict):
         return None
@@ -133,6 +156,7 @@ def event_from_record(record: dict, *, session_id: str | None = None,
         project=project_of(record),
         entrypoint=record.get("entrypoint") or entrypoint,
         tools=tool_names(message) or None,
+        agent=agent,
     )
 
 
@@ -161,6 +185,7 @@ def read_transcript(path) -> Iterator[TokenEvent]:
     """Yield one TokenEvent per metered turn in a single transcript file."""
     p = Path(path)
     session_id = p.stem
+    agent = agent_label(p)
     try:
         # errors="replace", not strict: a single undecodable byte partway
         # through a transcript would otherwise raise mid-iteration and
@@ -189,7 +214,7 @@ def read_transcript(path) -> Iterator[TokenEvent]:
             entrypoint = record.get("entrypoint") or entrypoint
             event = event_from_record(record, session_id=session_id,
                                       transcript_id=session_id,
-                                      entrypoint=entrypoint)
+                                      entrypoint=entrypoint, agent=agent)
             if event is None:
                 continue
             key = response_key(record)
@@ -251,7 +276,8 @@ def newest_transcript(root=None, *, project: str | None = None):
     """The transcript written to most recently, optionally within one project.
 
     "The session I am in" is not knowable from outside the session, so the CLI
-    offers the closest honest thing and says which one it picked.
+    offers the closest honest thing and says which one it picked. A subagent's
+    transcript is never it, however recently it was written.
     """
     base = Path(root).expanduser() if root else transcript_root()
     best = None
@@ -261,6 +287,8 @@ def newest_transcript(root=None, *, project: str | None = None):
     except OSError:
         return None
     for path in candidates:
+        if is_subagent_path(path):
+            continue
         try:
             mtime = path.stat().st_mtime
         except OSError:
