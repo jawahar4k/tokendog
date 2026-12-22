@@ -1,4 +1,5 @@
 ---
+name: effect
 description: Did an optimization actually reduce tokens? Cost-by-turn-position, cache-TTL economics, and tool-payload sizes before vs after a change.
 argument-hint: "[--split YYYY-MM-DD] [--project <name>]"
 allowed-tools: Bash

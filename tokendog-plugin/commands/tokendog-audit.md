@@ -1,4 +1,5 @@
 ---
+name: audit
 description: Audit token spend for the current session (or a given session id), broken down by tool.
 argument-hint: "[--session <id>]"
 allowed-tools: Bash

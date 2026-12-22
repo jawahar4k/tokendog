@@ -1,4 +1,5 @@
 ---
+name: learnings
 description: Lessons captured from sessions in this repo — list, forget one, or share now.
 argument-hint: "[--forget FILE] [--share-now] [--index]"
 allowed-tools: Bash

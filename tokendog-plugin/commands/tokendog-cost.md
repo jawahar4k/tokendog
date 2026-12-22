@@ -1,4 +1,5 @@
 ---
+name: cost
 description: Show a TokenDog token-spend rollup (Claude Code + Glitch) for this environment.
 argument-hint: "[group-by: runtime|user|tool|model|day]"
 allowed-tools: Bash

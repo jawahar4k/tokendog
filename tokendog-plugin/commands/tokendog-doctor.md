@@ -1,4 +1,5 @@
 ---
+name: doctor
 description: TokenDog environment check — telemetry sink, tiktoken, Glitch DB.
 allowed-tools: Bash
 ---

@@ -1,4 +1,5 @@
 ---
+name: bands
 description: Show where your tokens actually are — context-size bands, concentration, and peak context.
 argument-hint: ""
 allowed-tools: Bash

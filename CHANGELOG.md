@@ -11,6 +11,13 @@ All notable changes to this project are documented here. The format is based on
   shape plus `runtime: "glitch"`; the line drops the `baseline` and the plugin-update notice there,
   since both describe Claude Code's setup, not the Glitch session. README: "In Glitch".
 
+### Fixed
+- **`/tokendog:floor` did not exist.** The statusline and README suggested it, but only the CLI
+  report shipped. It is now a slash command.
+- **The documented short names did not resolve.** `/tokendog:cost`, `:doctor`, `:budget` and the
+  rest were registered only as `/tokendog:tokendog-cost` and so on. Each command now declares its
+  short name; the long form still works.
+
 ## [0.10.6] — 2026-09-30
 
 ### Fixed

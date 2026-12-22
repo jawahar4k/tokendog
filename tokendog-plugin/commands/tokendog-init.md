@@ -1,4 +1,5 @@
 ---
+name: init
 description: Install TokenDog's canonical CLAUDE.md + settings.json into this repo (preserves your org section).
 argument-hint: "[--force]"
 allowed-tools: Bash

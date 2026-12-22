@@ -1,4 +1,5 @@
 ---
+name: budget
 description: View or set TokenDog spend budgets (daily / session / alert threshold / webhook).
 argument-hint: "[--set-daily N] [--set-alert N] [--set-webhook URL]"
 allowed-tools: Bash
